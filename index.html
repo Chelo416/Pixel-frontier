@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#172333">
+<title>Block World</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#172333;color:#fff;font-family:system-ui,sans-serif;overscroll-behavior:none}
+#game{position:fixed;inset:0;width:100vw;height:100dvh;background:#172333;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;image-rendering:pixelated}
+#hud{position:absolute;inset:0;pointer-events:none}
+#top{position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:10px;right:10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pill{background:#142333c9;border:1px solid #ffffff44;border-radius:12px;padding:7px 10px;font-size:12px;text-shadow:0 1px 2px #000}
+#fullscreen{pointer-events:auto;font-size:17px;padding:7px 10px}
+#hotbar{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);display:flex;gap:4px;padding:5px;background:#142333c9;border:1px solid #ffffff55;border-radius:12px;pointer-events:auto;max-width:96vw}
+.slot{min-width:45px;width:clamp(39px,11vw,57px);height:53px;padding:3px 1px;border:2px solid #9aabba;background:#34495e;color:white;border-radius:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11px}
+.slot .emoji{font-size:21px;line-height:24px}.slot.active{border-color:#ffe28a;background:#87602d}
+#controls{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 83px);display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+.pad{display:flex;gap:9px;pointer-events:auto}
+.ctrl{width:58px;height:58px;border:1px solid #ffffff77;border-radius:16px;background:#172b40bb;color:#fff;font-size:25px;touch-action:none;user-select:none;-webkit-user-select:none;backdrop-filter:blur(4px)}
+#jump{width:66px;height:66px;border-radius:50%;background:#326b91cc}
+#tools{position:absolute;right:12px;top:calc(env(safe-area-inset-top) + 58px);display:flex;flex-direction:column;gap:6px;pointer-events:auto}
+.tool{background:#142333c9;border:1px solid #ffffff55;border-radius:9px;padding:7px 9px;font-size:12px}
+.tool.active{background:#98612d;border-color:#ffe28a}
+#tip{position:absolute;top:calc(env(safe-area-inset-top) + 54px);left:10px;background:#142333a8;padding:5px 8px;border-radius:8px;font-size:10px;color:#e2edf7;pointer-events:none}
+@media (orientation:landscape){#controls{bottom:18px}#hotbar{bottom:12px;left:50%}#tools{top:12px}#tip{top:12px}#top{top:8px}}
+</style>
+</head>
+<body>
+<div id="game">
+ <canvas id="world" width="720" height="420"></canvas>
+ <div id="hud">
+  <div id="top"><div class="pill"><b>🌍 BLOCK WORLD</b> <span id="stats">Загрузка...</span></div><button id="fullscreen" class="pill" aria-label="Полный экран">⛶</button></div>
+  <div id="tip">Нажми на блок, чтобы копать или строить</div>
+  <div id="tools">
+   <button class="tool active" data-mode="break">⛏ Копать</button>
+   <button class="tool" data-mode="build">🧱 Строить</button>
+   <button class="tool" data-mode="tree">🌳 Деревья</button>
+  </div>
+  <div id="controls">
+   <div class="pad"><button class="ctrl" id="left">◀</button><button class="ctrl" id="right">▶</button></div>
+   <button class="ctrl" id="jump">▲</button>
+  </div>
+  <div id="hotbar"></div>
+ </div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('game'),canvas=document.getElementById('world'),ctx=canvas.getContext('2d');
+const W=240,H=70,S=24,blocks=new Map(),caves=new Set(),water=new Set(),trees=new Map();
+const key=(x,y)=>x+','+y,inside=(x,y)=>x>=0&&x<W&&y>=0&&y<H;
+const surface=x=>Math.floor(16+Math.sin(x*.075)*2+Math.sin(x*.021)*3);
+function base(x,y){if(!inside(x,y))return y>=H?'stone':null;let s=surface(x);if(y<s)return null;if(y===s)return'grass';if(y<s+10)return'dirt';return'stone'}
+function get(x,y){if(!inside(x,y))return y>=H?'stone':null;let k=key(x,y);if(blocks.has(k))return blocks.get(k);if(water.has(k))return'water';if(caves.has(k))return null;return base(x,y)}
+function solid(x,y){let t=get(x,y);return !!t&&t!=='water'}
+function carve(x,y){if(inside(x,y)){water.delete(key(x,y));blocks.set(key(x,y),null)}}
+function addWater(x,y){if(inside(x,y)){blocks.delete(key(x,y));caves.add(key(x,y));water.add(key(x,y))}}
+function rng(n){let v=Math.sin(n*127.1+41.7)*43758.5453;return v-Math.floor(v)}
+for(let x=8;x<W-8;x++){let r=rng(x*.83);if(r>.94){let cy=surface(x)+15+Math.floor(rng(x*2)*22),rx=3+Math.floor(rng(x*4)*5),ry=2+Math.floor(rng(x*5)*3);for(let xx=x-rx;xx<=x+rx;xx++)for(let yy=cy-ry;yy<=cy+ry;yy++)if(((xx-x)/rx)**2+((yy-cy)/ry)**2<1&&inside(xx,yy))caves.add(key(xx,yy))}}
+for(let cx=13;cx<W-12;cx+=27+Math.floor(rng(cx)*13)){let width=5+Math.floor(rng(cx+9)*5),level=Math.max(surface(cx-width),surface(cx+width))+1;for(let x=cx-width;x<=cx+width;x++){let edge=Math.abs(x-cx)/width,bed=level+2+Math.floor((1-edge)*2);for(let y=surface(x);y<bed;y++){if(y>=level)addWater(x,y);else carve(x,y)}}}
+for(let x=0;x<W;x++)for(let y=surface(x)+1;y<H-2;y++){let k=key(x,y);if(caves.has(k)&&caves.has(key(x,y+1))&&rng(x*9+y*3)>.32)addWater(x,y)}
+for(let x=0;x<W;x++)for(let y=surface(x)+11;y<H-2;y++)if(base(x,y)==='stone'&&rng(x*17+y*7)>.975)blocks.set(key(x,y),rng(x*5+y)>.5?'coal':'iron');
+for(let x=5;x<W-5;x++)if(rng(x*3)>.91){let y=surface(x)-1;if(get(x,y)!==null)continue;trees.set(x,{y,height:3+Math.floor(rng(x*8)*3)})}
+const palette={grass:'#5aab42',dirt:'#986039',stone:'#858b91',wood:'#80502b',leaves:'#348c3b',coal:'#34383e',iron:'#c3a28a'};
+let inv={dirt:25,stone:15,wood:8,leaves:8,coal:0,iron:0},items=['dirt','stone','wood','leaves','coal','iron'],selected='dirt',mode='break';
+const icons={dirt:'🟫',stone:'⬜',wood:'🪵',leaves:'🍃',coal:'⚫',iron:'🩶'};
+const player={x:5*S,y:5*S,w:15,h:31,vx:0,vy:0,on:false,face:1};
+let camX=0,camY=0,keys={left:false,right:false},last=0,jumpHeld=false;
+function resize(){const dpr=Math.min(devicePixelRatio||1,2),w=root.clientWidth,h=root.clientHeight;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(canvas.width/720,0,0,canvas.height/420,0,0)}
+new ResizeObserver(resize).observe(root);resize();
+function waterAt(px,py){return get(Math.floor(px/S),Math.floor(py/S))==='water'}
+function inWater(){return waterAt(player.x+player.w/2,player.y+player.h/2)||waterAt(player.x+player.w/2,player.y+player.h-2)||waterAt(player.x+player.w/2,player.y+3)}
+function collide(nx,ny){let l=Math.floor(nx/S),r=Math.floor((nx+player.w-1)/S),t=Math.floor(ny/S),b=Math.floor((ny+player.h-1)/S);for(let x=l;x<=r;x++)for(let y=t;y<=b;y++)if(solid(x,y))return true;return false}
+function move(dt){let swim=inWater(),speed=2.7;player.vx=(keys.right?speed:0)-(keys.left?speed:0);if(player.vx)player.face=Math.sign(player.vx);if(swim){player.vy=Math.min(player.vy+.12*dt,1.8);if(jumpHeld)player.vy=-1.9}else player.vy=Math.min(player.vy+.42*dt,8);let nx=player.x+player.vx*dt;if(!collide(nx,player.y))player.x=nx;let ny=player.y+player.vy*dt;if(!collide(player.x,ny)){player.y=ny;player.on=false}else{if(player.vy>0)player.on=true;player.vy=0}player.x=Math.max(0,Math.min(W*S-player.w,player.x))}
+function updateUI(){document.getElementById('stats').textContent='🪵'+inv.wood+' 🪨'+inv.stone;document.getElementById('hotbar').innerHTML=items.map(i=>`<button class="slot ${selected===i?'active':''}" data-item="${i}"><span class="emoji">${icons[i]}</span><span>${inv[i]}</span></button>`).join('');root.querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>{selected=b.dataset.item;updateUI()})}
+function block(x,y){let t=get(x,y);if(!t)return;if(mode==='break'){if(t==='water')return;if(t==='grass'||t==='dirt')inv.dirt++;else if(inv[t]!==undefined)inv[t]++;carve(x,y)}else if(mode==='build'){if(!inv[selected]||t!==null)return;if(Math.abs(x*S-player.x)<player.w+2&&Math.abs(y*S-player.y)<player.h+2)return;inv[selected]--;blocks.set(key(x,y),selected)}else if(mode==='tree'){let tr=trees.get(x);if(tr){inv.wood+=tr.height;inv.leaves+=4;trees.delete(x)}else if(t==='wood'||t==='leaves'){inv[t]++;carve(x,y)}}updateUI()}
+root.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;root.querySelectorAll('[data-mode]').forEach(q=>q.classList.toggle('active',q===b))});
+canvas.addEventListener('pointerdown',e=>{let r=canvas.getBoundingClientRect(),lx=(e.clientX-r.left)/r.width*720,ly=(e.clientY-r.top)/r.height*420;block(Math.floor((lx+camX)/S),Math.floor((ly+camY)/S))});
+function control(id,k){let b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);if(k==='jump'){jumpHeld=true;if(player.on||inWater())player.vy=inWater()?-2.2:-7.5}else keys[k]=true});const stop=()=>{if(k==='jump')jumpHeld=false;else keys[k]=false};['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,stop))}
+control('left','left');control('right','right');control('jump','jump');
+document.getElementById('fullscreen').onclick=async()=>{try{if(!document.fullscreenElement)await root.requestFullscreen?.();else await document.exitFullscreen?.()}catch(e){}};
+function drawBlock(x,y,t){let px=x*S-camX,py=y*S-camY;if(t==='water'){ctx.fillStyle='rgba(30,151,224,.78)';ctx.fillRect(px,py,S,S);ctx.fillStyle='rgba(173,232,255,.55)';ctx.fillRect(px+2,py+3,S-5,2);ctx.fillStyle='rgba(15,100,170,.35)';ctx.fillRect(px,py+S-4,S,4);return}ctx.fillStyle=palette[t]||'#888';ctx.fillRect(px,py,S,S);if(t==='grass'){ctx.fillStyle='#78c64c';ctx.fillRect(px,py,S,5);ctx.fillStyle='#478b36';ctx.fillRect(px,py+5,S,2)}if(t==='dirt'||t==='stone'){ctx.fillStyle=t==='dirt'?'#75492e':'#6d747c';for(let i=0;i<4;i++)ctx.fillRect(px+3+(i*7)%17,py+5+(i*11)%15,3,3)}if(t==='coal'||t==='iron'){ctx.fillStyle=t==='coal'?'#282b31':'#d6b49b';ctx.fillRect(px+5,py+6,7,5);ctx.fillRect(px+13,py+15,6,5)}if(t==='wood'){ctx.fillStyle='#bd8950';ctx.fillRect(px+8,py,3,S);ctx.fillRect(px+15,py,2,S)}if(t==='leaves'){ctx.fillStyle='#56a948';ctx.fillRect(px+4,py+4,5,5);ctx.fillRect(px+15,py+12,5,5)}ctx.strokeStyle='rgba(0,0,0,.12)';ctx.strokeRect(px,py,S,S)}
+function render(){ctx.clearRect(0,0,720,420);let grad=ctx.createLinearGradient(0,0,0,420);grad.addColorStop(0,'#68b9ed');grad.addColorStop(1,'#d4efff');ctx.fillStyle=grad;ctx.fillRect(0,0,720,420);ctx.fillStyle='#ffe58a';ctx.beginPath();ctx.arc(600-camX*.1,65-camY*.05,27,0,Math.PI*2);ctx.fill();for(let i=0;i<5;i++){let x=((i*180-camX*.25)%850+850)%850-70;ctx.fillStyle='rgba(255,255,255,.72)';ctx.beginPath();ctx.arc(x,70+i%3*24,17,0,7);ctx.arc(x+19,65+i%3*24,22,0,7);ctx.arc(x+42,73+i%3*24,15,0,7);ctx.fill()}ctx.fillStyle='#7fa9a4';ctx.beginPath();ctx.moveTo(0,240);for(let x=0;x<=720;x+=30)ctx.lineTo(x,205+Math.sin((x+camX*.15)*.012)*28);ctx.lineTo(720,420);ctx.lineTo(0,420);ctx.fill();let sx=Math.max(0,Math.floor(camX/S)-1),ex=Math.min(W,Math.ceil((camX+720)/S)+1),sy=Math.max(0,Math.floor(camY/S)-1),ey=Math.min(H,Math.ceil((camY+420)/S)+1);for(let x=sx;x<ex;x++)for(let y=sy;y<ey;y++){let t=get(x,y);if(t)drawBlock(x,y,t)}for(let [x,tr] of trees){let px=x*S-camX,py=tr.y*S-camY;if(px<-50||px>770)continue;ctx.fillStyle='#81512c';ctx.fillRect(px+9,py+(tr.height-1)*S,7,tr.height*S);ctx.fillStyle='#328b3d';for(let a=-2;a<=2;a++)for(let b=-2;b<=1;b++)if(Math.abs(a)+Math.abs(b)<4)ctx.fillRect(px+a*12+3,py+b*12+5,18,18)}let px=player.x-camX,py=player.y-camY;ctx.fillStyle='#243b5a';ctx.fillRect(px+2,py+13,12,17);ctx.fillStyle='#e7b58b';ctx.fillRect(px+2,py,13,13);ctx.fillStyle='#392d28';ctx.fillRect(px+1,py,14,4);ctx.fillStyle='#222';ctx.fillRect(px+(player.face>0?10:4),py+5,3,3);ctx.fillStyle='#314b78';ctx.fillRect(px+2,py+27,5,5);ctx.fillRect(px+9,py+27,5,5);if(inWater()){ctx.fillStyle='rgba(55,175,240,.25)';ctx.fillRect(px-5,py-5,25,42)}}
+function frame(t){let dt=Math.min((t-last)/16.67||1,2);last=t;move(dt);camX=Math.max(0,Math.min(W*S-720,player.x-340));camY=Math.max(0,Math.min(H*S-420,player.y-210));render();requestAnimationFrame(frame)}
+updateUI();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
