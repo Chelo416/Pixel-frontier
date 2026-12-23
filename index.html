@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#18283a">
+<title>Pixel Frontier — Большое приключение</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#142236;font-family:system-ui,-apple-system,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#game{display:block;width:100vw;height:100dvh;image-rendering:pixelated}
+#top{position:fixed;top:calc(6px + env(safe-area-inset-top));left:8px;right:8px;display:flex;justify-content:space-between;align-items:flex-start;gap:6px;pointer-events:none}
+.panel{background:#142536dc;border:2px solid #9aafbd;border-radius:9px;color:#fff;padding:6px 9px;text-shadow:1px 2px #17202a;font-size:12px;font-weight:800}
+#hearts{font-size:17px;color:#ff6574;letter-spacing:1px}#mana{color:#7ac8ff;font-size:13px}
+#topBtns{display:flex;gap:5px;pointer-events:auto}.mini{background:#263c50ed;border:2px solid #a6bac8;color:#fff;border-radius:8px;padding:8px 10px;font-weight:800;font-size:12px}
+#tip{position:fixed;top:calc(62px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);white-space:nowrap;background:#142536c9;color:#fff;border:1px solid #a6bac8;border-radius:7px;padding:5px 9px;font-size:10px;pointer-events:none}
+#bottom{position:fixed;left:0;right:0;bottom:calc(8px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:end;padding:0 10px;pointer-events:none}
+.pad{display:grid;grid-template-columns:repeat(3,43px);grid-template-rows:repeat(2,40px);gap:4px;pointer-events:auto}
+.ctrl{border:2px solid #c0d0da;background:#263e54dd;color:white;border-radius:10px;font-weight:900;touch-action:none}
+.pad .up{grid-column:2}.pad .left{grid-column:1;grid-row:2}.pad .down{grid-column:2;grid-row:2}.pad .right{grid-column:3;grid-row:2}
+.actions{display:flex;gap:5px;align-items:end;pointer-events:auto}.actions .ctrl{width:53px;height:53px;border-radius:50%;font-size:10px}
+#hotbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(104px + env(safe-area-inset-bottom));display:flex;gap:4px;pointer-events:auto}
+.slot{width:42px;height:43px;background:#1a3044df;border:2px solid #91a7b6;border-radius:6px;color:white;font-size:9px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
+.slot.sel{border:3px solid #ffe27a;background:#3d5265}.slot b{font-size:17px}
+#modal{display:none;position:fixed;z-index:10;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,92vw);max-height:76dvh;overflow:auto;background:#182c3f;border:3px solid #afc1cb;border-radius:13px;padding:12px;color:#fff;box-shadow:0 12px 40px #0009}
+#modal h2{margin:0 0 8px;font-size:19px}#modal .sub{font-size:11px;color:#c3d0d8;margin-bottom:9px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.item{background:#30495d;border:1px solid #829aaa;border-radius:7px;padding:7px 5px;color:white;text-align:left;font-size:11px;min-height:54px}.item:disabled{opacity:.42}.item strong{display:block;font-size:12px;margin-bottom:3px}
+.close{width:100%;padding:10px;margin-top:9px;background:#52748a;border:0;border-radius:8px;color:white;font-weight:900}
+#toast{position:fixed;left:50%;top:calc(92px + env(safe-area-inset-top));transform:translateX(-50%);background:#152a3ddd;border:1px solid #d5e0e5;border-radius:8px;padding:7px 11px;color:white;font-size:12px;pointer-events:none;opacity:0;transition:opacity .2s}
+@media(min-width:700px){.pad{transform:scale(1.2);transform-origin:bottom left}.actions{transform:scale(1.2);transform-origin:bottom right}}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div id="top"><div class="panel"><div id="hearts">♥ ♥ ♥ ♥ ♥</div><div id="mana">◆ ◆ ◆</div><div id="stats">День 1 · Лес</div></div><div id="topBtns"><button class="mini" id="craftBtn">🛠️ Крафт</button><button class="mini" id="invBtn">🎒</button><button class="mini" id="saveBtn">💾</button></div></div>
+<div id="tip">Исследуй мир · добывай ресурсы · создавай снаряжение</div>
+<div id="hotbar"></div>
+<div id="bottom"><div class="pad"><button class="ctrl up" data-key="up">▲</button><button class="ctrl left" data-key="left">◀</button><button class="ctrl down" data-key="down">▼</button><button class="ctrl right" data-key="right">▶</button></div><div class="actions"><button class="ctrl" id="jump">ПРЫЖОК</button><button class="ctrl" id="use">ДОБЫЧА</button><button class="ctrl" id="attack">УДАР</button></div></div>
+<div id="modal"><h2 id="modalTitle">Инвентарь</h2><div class="sub" id="modalSub"></div><div class="grid" id="modalGrid"></div><button class="close" id="closeModal">Закрыть</button></div><div id="toast"></div>
+<script>
+(()=>{'use strict';
+const cv=document.getElementById('game'),c=cv.getContext('2d'),T=16,WW=320,HH=100;
+let world=[],surface=[],cameraX=0,cameraY=0,keys={},tick=0,day=1,mode='mine',selected='Земля',modalKind='',toastTimer=0;
+const names={1:'Трава',2:'Земля',3:'Камень',4:'Медная руда',5:'Дерево',6:'Листва',7:'Уголь',8:'Железная руда',9:'Золотая руда',10:'Песок',11:'Факел',12:'Платформа'};
+const colors={1:'#4caa50',2:'#895a39',3:'#747c88',4:'#c8793f',5:'#80502b',6:'#31864a',7:'#333b45',8:'#aab5bc',9:'#e9c65b',10:'#d9c17b',11:'#ffcf69',12:'#a8794b'};
+const inv={'Земля':0,'Камень':0,'Дерево':0,'Медная руда':0,'Уголь':0,'Железная руда':0,'Золотая руда':0,'Песок':0,'Факел':0,'Платформа':0,'Медный слиток':0,'Железный слиток':0,'Золотой слиток':0,'Меч':0,'Кирка':1,'Броня':0,'Зелье':2};
+const player={x:8*T,y:0,vx:0,vy:0,w:12,h:24,on:false,face:1,hp:100,maxHp:100,def:0,damage:12,weapon:'Рука',invuln:0};
+let mobs=[],boss=null,spawn=0,worldSeed=1;
+function resize(){cv.width=innerWidth*devicePixelRatio;cv.height=innerHeight*devicePixelRatio;c.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0)}addEventListener('resize',resize);resize();
+function rnd(n){return Math.floor(Math.random()*n)}function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function generate(){let h=29;for(let x=0;x<WW;x++){h+=rnd(3)-1;h=clamp(h,20,37);surface[x]=h;world[x]=[];for(let y=0;y<HH;y++){let t=0;if(y===h)t=1;else if(y>h&&y<h+5)t=2;else if(y>=h+5)t=3;if(y>h+7&&Math.random()<.028)t=7;if(y>h+12&&Math.random()<.022)t=4;if(y>h+18&&Math.random()<.018)t=8;if(y>h+26&&Math.random()<.009)t=9;world[x][y]=t}
+if(x>4&&x<WW-4&&x% (7+rnd(7))===0){let ht=4+rnd(4);for(let y=h-1;y>h-ht-1;y--)world[x][y]=5;for(let dx=-2;dx<=2;dx++)for(let dy=-ht-3;dy<=-ht;dy++){let xx=x+dx,yy=h+dy;if(xx>=0&&Math.random()>.13)world[xx][yy]=6}}
+}
+ // Cave pockets and small underground chambers
+ for(let k=0;k<32;k++){let cx=10+rnd(WW-20),cy=surface[cx]+8+rnd(45),rx=3+rnd(8),ry=2+rnd(4);for(let x=Math.max(1,cx-rx);x<Math.min(WW-1,cx+rx);x++)for(let y=Math.max(2,cy-ry);y<Math.min(HH-2,cy+ry);y++)if(((x-cx)/rx)**2+((y-cy)/ry)**2<1)world[x][y]=0}
+ player.x=8*T;player.y=(surface[8]-3)*T;
+}
+function tile(x,y){if(x<0||x>=WW||y>=HH)return 3;if(y<0)return 0;return world[x][y]||0}
+function solid(t){return t!==0&&t!==6&&t!==11}
+function hitbox(x,y,w,h){for(let xx=Math.floor(x/T);xx<=Math.floor((x+w)/T);xx++)for(let yy=Math.floor(y/T);yy<=Math.floor((y+h)/T);yy++)if(solid(tile(xx,yy)))return true;return false}
+function move(){let d=(keys.right?1:0)-(keys.left?1:0);player.vx=d*2.35;if(d)player.face=d;player.vy=Math.min(8,player.vy+.3);if(keys.up&&player.on&&!player.jumpLock){player.vy=-6.4;player.on=false;player.jumpLock=true}if(!keys.up)player.jumpLock=false;player.x+=player.vx;if(hitbox(player.x,player.y,player.w,player.h))player.x-=player.vx;player.y+=player.vy;player.on=false;if(hitbox(player.x,player.y,player.w,player.h)){if(player.vy>0)player.on=true;player.y-=player.vy;player.vy=0}player.x=clamp(player.x,0,WW*T-player.w)}
+function toast(s){let el=document.getElementById('toast');el.textContent=s;el.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.opacity=0,1500)}
+function gain(n,q=1){inv[n]=(inv[n]||0)+q;refreshHotbar()}
+function mine(){let tx=Math.floor((player.x+player.w/2+player.face*23)/T),ty=Math.floor((player.y+player.h/2)/T),t=tile(tx,ty);if(!t)return;let n=names[t];if(t===1||t===2)n='Земля';if(t===5||t===6)n='Дерево';if(t===11)n='Факел';if(t===12)n='Платформа';gain(n);world[tx][ty]=0;toast('+'+n)}
+function place(){let tx=Math.floor((player.x+player.w/2+player.face*23)/T),ty=Math.floor((player.y+player.h/2)/T);if(tx<0||tx>=WW||ty<0||ty>=HH||tile(tx,ty)!==0)return;let map={'Земля':2,'Камень':3,'Дерево':5,'Факел':11,'Платформа':12};let t=map[selected];if(!t||inv[selected]<=0)return;if(t!==11&&t!==12){let near=[tile(tx+1,ty),tile(tx-1,ty),tile(tx,ty+1),tile(tx,ty-1)].some(solid);if(!near)return}world[tx][ty]=t;inv[selected]--;refreshHotbar()}
+function attack(){let hit=false;for(let m of mobs){if(Math.abs(m.x-player.x)<48&&Math.abs(m.y-player.y)<35&&((m.x-player.x)*player.face>-12)){m.hp-=player.damage;hit=true}}if(boss&&Math.abs(boss.x-player.x)<65&&Math.abs(boss.y-player.y)<45){boss.hp-=player.damage;hit=true}if(hit)toast('Попадание!')}
+function craft(recipe){if(recipe.cost.every(([n,q])=>(inv[n]||0)>=q)){recipe.cost.forEach(([n,q])=>inv[n]-=q);recipe.out.forEach(([n,q])=>gain(n,q));if(recipe.special==='sword'){player.weapon='Меч';player.damage=27}if(recipe.special==='armor'){player.def=5;player.maxHp=120;player.hp=Math.min(player.hp+20,120)}if(recipe.special==='boss'){if(boss){toast('Босс уже в мире!');return}boss={x:player.x+150,y:player.y-40,hp:450,max:450};toast('⚠️ Появился Каменный голем!');openModal('craft');return}toast('Создано: '+recipe.out.filter(x=>x[1]>0).map(x=>x[0]).join(', '));openModal('craft')}else toast('Не хватает ресурсов')}
+const recipes=[
+{name:'Деревянный меч',desc:'Урон 27',cost:[['Дерево',8]],out:[['Меч',1]],special:'sword'},
+{name:'Деревянная броня',desc:'+5 защиты и здоровья',cost:[['Дерево',15]],out:[['Броня',1]],special:'armor'},
+{name:'Факел ×3',desc:'Освещает пещеры',cost:[['Дерево',1],['Уголь',1]],out:[['Факел',3]]},
+{name:'Платформы ×8',desc:'Для лестниц и мостов',cost:[['Дерево',4]],out:[['Платформа',8]]},
+{name:'Медный слиток',desc:'Переплавка руды',cost:[['Медная руда',3]],out:[['Медный слиток',1]]},
+{name:'Железный слиток',desc:'Прочный материал',cost:[['Железная руда',3],['Уголь',1]],out:[['Железный слиток',1]]},
+{name:'Золотой слиток',desc:'Редкий материал',cost:[['Золотая руда',3]],out:[['Золотой слиток',1]]},
+{name:'Зелье здоровья',desc:'Восстанавливает 35 HP',cost:[['Земля',5],['Медный слиток',1]],out:[['Зелье',1]]},
+{name:'Призвать каменного голема',desc:'Босс с запасом 450 HP',cost:[['Золотой слиток',3]],out:[['Золотой слиток',0]],special:'boss'}
+];
+function openModal(kind){modalKind=kind;let title=kind==='craft'?'🛠️ Верстак и крафт':'🎒 Инвентарь';document.getElementById('modalTitle').textContent=title;document.getElementById('modalSub').textContent=kind==='craft'?'Выбери рецепт. Материалы списываются при создании.':'Нажми на предмет, чтобы выбрать его для строительства.';let g=document.getElementById('modalGrid');g.innerHTML='';let entries=kind==='craft'?recipes: Object.entries(inv).map(([n,q])=>({name:n,desc:'Количество: '+q,inventory:true}));entries.forEach(r=>{let b=document.createElement('button');b.className='item';if(kind==='craft'){let ok=r.cost.every(([n,q])=>(inv[n]||0)>=q);b.disabled=!ok;b.innerHTML='<strong>'+r.name+'</strong>'+r.desc+'<br><small>'+r.cost.map(x=>x[0]+' ×'+x[1]).join(', ')+'</small>';b.onclick=()=>craft(r)}else{b.innerHTML='<strong>'+r.name+'</strong>'+r.desc;b.onclick=()=>{if(r.name==='Зелье'&&inv['Зелье']>0){inv['Зелье']--;player.hp=Math.min(player.maxHp,player.hp+35);toast('Здоровье восстановлено');openModal('inv');return}selected=r.name;closeModal();toast('Выбрано: '+selected)}}g.appendChild(b)});document.getElementById('modal').style.display='block'}
+function closeModal(){document.getElementById('modal').style.display='none'}document.getElementById('closeModal').onclick=closeModal;
+function refreshHotbar(){let h=document.getElementById('hotbar');h.innerHTML='';['Земля','Камень','Дерево','Факел','Платформа','Меч'].forEach(n=>{let b=document.createElement('button');b.className='slot'+(selected===n?' sel':'');let icons={Земля:'🟫',Камень:'⬜',Дерево:'🪵',Факел:'🔥',Платформа:'🟫',Меч:'🗡️'};b.innerHTML='<b>'+icons[n]+'</b>'+n+'<small>'+((n==='Меч')? (player.weapon==='Меч'?'✓':'—'):(inv[n]||0))+'</small>';b.onclick=()=>{selected=n;refreshHotbar()};h.appendChild(b)})}
+function hurt(q){if(player.invuln>0)return;player.hp=Math.max(0,player.hp-Math.max(1,q-player.def));player.invuln=55;if(player.hp<=0){player.hp=player.maxHp;player.x=8*T;player.y=(surface[8]-3)*T;toast('Ты возродился у начала мира')}}
+function spawnMob(){let x=clamp(Math.floor(player.x/T)+(Math.random()<.5?-13:13),2,WW-3),night=(Math.sin(tick/850)<-.15);if(Math.abs(x*T-player.x)<100)return;mobs.push({type:night?'zombie':'slime',x:x*T,y:(surface[x]-2)*T,hp:night?48:30,vx:0,vy:0,damage:night?13:8})}
+function updateMobs(){for(let m of mobs){let dx=player.x-m.x;m.vx=Math.sign(dx)*(m.type==='zombie'?.7:.5);m.x+=m.vx;m.vy=Math.min(6,(m.vy||0)+.25);m.y+=m.vy;if(tile(Math.floor(m.x/T),Math.floor((m.y+12)/T)))m.vy=0;if(Math.abs(dx)<17&&Math.abs(m.y-player.y)<24)hurt(m.damage*.035);if(m.hp<=0){gain(m.type==='slime'?'Земля':'Уголь',m.type==='slime'?2:1);m.dead=true}}mobs=mobs.filter(m=>!m.dead)}
+function summonBoss(){if(boss){toast('Босс уже в мире!');return}if(inv['Золотой слиток']<3){toast('Нужно 3 золотых слитка для призыва');return}inv['Золотой слиток']-=3;boss={x:player.x+150,y:player.y-40,hp:450,max:450};toast('⚠️ Появился Каменный голем!')}
+function updateBoss(){if(!boss)return;boss.x+=Math.sign(player.x-boss.x)*.8;boss.y+=(player.y-25-boss.y)*.025;if(Math.abs(boss.x-player.x)<30)hurt(18*.025);if(boss.hp<=0){boss=null;gain('Золотой слиток',8);toast('🏆 Босс побеждён! +8 золотых слитков')}}
+function draw(){let w=innerWidth,h=innerHeight;let daylight=(Math.sin(tick/850)+1)/2;let night=daylight<.28;c.fillStyle=night?'#14213e':'#78bce7';c.fillRect(0,0,w,h);cameraX=clamp(player.x-w/2,0,WW*T-w);cameraY=clamp(player.y-h*.55,0,HH*T-h);let sx=Math.floor(cameraX/T),ex=Math.ceil((cameraX+w)/T),sy=Math.floor(cameraY/T),ey=Math.ceil((cameraY+h)/T);
+for(let x=sx;x<=ex;x++)for(let y=sy;y<=ey;y++){let t=tile(x,y);if(!t)continue;let px=x*T-cameraX,py=y*T-cameraY;c.fillStyle=colors[t]||'#fff';c.fillRect(px,py,T,T);c.fillStyle='#ffffff20';c.fillRect(px,py,T,2);if(t===4||t===8||t===9||t===7){c.fillStyle=t===4?'#f4b46a':t===8?'#dce4e8':t===9?'#ffe77a':'#171e28';c.fillRect(px+4,py+5,5,4)}if(t===11){c.fillStyle='#ffe18a';c.fillRect(px+6,py+3,4,8)}}
+for(let m of mobs){let x=m.x-cameraX,y=m.y-cameraY;c.fillStyle=m.type==='slime'?'#81d44c':'#71956b';c.fillRect(x,y,m.type==='slime'?17:13,m.type==='slime'?12:23);c.fillStyle='#172536';c.fillRect(x+4,y+3,2,2);c.fillRect(x+11,y+3,2,2)}
+if(boss){let x=boss.x-cameraX,y=boss.y-cameraY;c.fillStyle='#8c929c';c.fillRect(x-19,y-22,38,44);c.fillStyle='#ff594f';c.fillRect(x-10,y-9,5,5);c.fillRect(x+5,y-9,5,5);c.fillStyle='#18202a';c.fillRect(w/2-65,70,130,7);c.fillStyle='#e65a55';c.fillRect(w/2-65,70,130*boss.hp/boss.max,7)}
+let px=player.x-cameraX,py=player.y-cameraY;c.fillStyle=player.invuln>0&&tick%8<4?'#ffffff':'#e6b07a';c.fillRect(px+2,py,8,8);c.fillStyle='#4b72b5';c.fillRect(px,py+8,12,11);c.fillStyle='#543a2b';c.fillRect(px+1,py+19,4,5);c.fillRect(px+7,py+19,4,5);c.fillStyle='#25252a';c.fillRect(px+(player.face>0?8:2),py+3,2,2);if(player.weapon==='Меч'&&tick%20<10){c.strokeStyle='#e9e9ee';c.lineWidth=3;c.beginPath();c.moveTo(px+6,py+12);c.lineTo(px+player.face*27,py+4);c.stroke()}
+if(night){c.fillStyle='rgba(6,12,35,.38)';c.fillRect(0,0,w,h)}
+tick++;if(tick%5000===0)day++;if(player.invuln>0)player.invuln--;
+document.getElementById('stats').textContent='День '+day+' · '+(night?'Ночь':'Лес')+' · '+(player.weapon);document.getElementById('hearts').textContent='♥'.repeat(Math.ceil(player.hp/20))+'♡'.repeat(5-Math.ceil(player.hp/20));document.getElementById('mana').textContent='Защита '+player.def+' · Урон '+player.damage;
+}
+function save(){try{localStorage.setItem('pixelFrontierV2',JSON.stringify({world,surface,player,inv,mobs,day,tick,boss}));toast('Мир сохранён!')}catch(e){toast('Не удалось сохранить мир')}}
+function load(){try{let s=JSON.parse(localStorage.getItem('pixelFrontierV2'));if(s&&s.world?.length===WW){world=s.world;surface=s.surface;Object.assign(player,s.player);Object.assign(inv,s.inv);mobs=s.mobs||[];day=s.day||1;tick=s.tick||0;boss=s.boss||null;return true}}catch(e){}return false}
+function frame(){move();spawn++;if(spawn>330&&mobs.length<7){spawn=0;spawnMob()}updateMobs();updateBoss();draw();requestAnimationFrame(frame)}
+document.querySelectorAll('[data-key]').forEach(el=>{let k=el.dataset.key;el.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,e=>{e.preventDefault();keys[k]=false}))});
+let jump=document.getElementById('jump');jump.addEventListener('pointerdown',e=>{e.preventDefault();keys.up=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>jump.addEventListener(ev,()=>keys.up=false));
+document.getElementById('use').addEventListener('pointerdown',e=>{e.preventDefault();if(mode==='mine')mine();else place()});
+document.getElementById('attack').addEventListener('pointerdown',e=>{e.preventDefault();attack()});
+document.getElementById('craftBtn').onclick=()=>openModal('craft');document.getElementById('invBtn').onclick=()=>openModal('inv');document.getElementById('saveBtn').onclick=save;
+document.getElementById('tip').addEventListener('click',()=>{mode=mode==='mine'?'build':'mine';document.getElementById('tip').textContent=mode==='mine'?'Режим добычи: нажми ДОБЫЧА':'Режим строительства: выбери блок и нажми ДОБЫЧА'});
+// Keyboard support for desktop testing
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=true;if(e.key==='ArrowRight'||e.key==='d')keys.right=true;if(e.key==='ArrowUp'||e.key===' ')keys.up=true;if(e.key==='e')openModal('inv');if(e.key==='c')openModal('craft');if(e.key==='f')attack()});
+addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=false;if(e.key==='ArrowRight'||e.key==='d')keys.right=false;if(e.key==='ArrowUp'||e.key===' ')keys.up=false});
+generate();if(!load())toast('Добро пожаловать в Pixel Frontier!');refreshHotbar();frame();
+})();
+</script></body></html>
